@@ -30,8 +30,12 @@ def learning_rate(args, params):
 
 def train(args, params):
     # Model
-    model = nn.yolo_v26_n(len(params['names']))
+    model = nn.build_model(args.model, len(params['names']))
     model.cuda()
+
+    # Load pretrained weights (partial matching)
+    if args.weights:
+        matched, total = util.load_partial_weights(model, args.weights)
 
     # Optimizer
     args.accumulate = max(round(64 / (args.batch_size * args.world_size)), 1)
@@ -305,6 +309,12 @@ def main():
     parser.add_argument('--epochs', default=600, type=int)
     parser.add_argument('--train', action='store_true')
     parser.add_argument('--test', default=True, action='store_true')
+    parser.add_argument('--model', default='yolo_v26_n', type=str,
+                        help='Model name from MODEL_REGISTRY')
+    parser.add_argument('--weights', default='', type=str,
+                        help='Path to pretrained weights (.pt) for partial loading')
+    parser.add_argument('--config', default='utils/args.yaml', type=str,
+                        help='Path to config YAML (e.g., utils/args_visdrone.yaml)')
 
     args = parser.parse_args()
 
@@ -320,7 +330,7 @@ def main():
         if not os.path.exists('weights'):
             os.makedirs('weights')
 
-    with open('utils/args.yaml', errors='ignore') as f:
+    with open(args.config, errors='ignore') as f:
         params = yaml.safe_load(f)
 
     util.setup_seed()

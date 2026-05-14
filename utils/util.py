@@ -798,3 +798,35 @@ class MuSGD(torch.optim.Optimizer):
                     )
                     p.add_(update, alpha=-lr)
         return loss
+
+
+def load_partial_weights(model, weights_path):
+    """Load matching weights from a pretrained checkpoint into the model.
+    Skips layers with mismatched names or shapes. Returns (matched, total) counts."""
+    ckpt = torch.load(weights_path, map_location='cpu', weights_only=False)
+    pretrained = ckpt['model'] if 'model' in ckpt else ckpt
+    if hasattr(pretrained, 'state_dict'):
+        pretrained = pretrained.state_dict()
+
+    model_dict = model.state_dict()
+    matched = {}
+    skipped_keys = []
+    for k, v in pretrained.items():
+        if k in model_dict:
+            if v.shape == model_dict[k].shape:
+                matched[k] = v
+            else:
+                skipped_keys.append(f'{k}: shape {list(v.shape)} != {list(model_dict[k].shape)}')
+        # else: key doesn't exist in new model (e.g., new P2 layers)
+
+    model_dict.update(matched)
+    model.load_state_dict(model_dict)
+
+    print(f'Pretrained: loaded {len(matched)}/{len(model_dict)} layers from {weights_path}')
+    if skipped_keys:
+        print(f'  Skipped {len(skipped_keys)} shape-mismatched layers')
+    new_layers = [k for k in model_dict if k not in pretrained]
+    if new_layers:
+        print(f'  Random init for {len(new_layers)} new layers (P2, LDown, etc.)')
+
+    return len(matched), len(model_dict)
